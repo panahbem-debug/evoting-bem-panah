@@ -1,616 +1,198 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>E-Voting Ketua BEM | Politeknik Arutala Johana Hendarto</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <style>
-    body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f8fafc; color: #0f172a; }
-    .candidate-card { transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1); }
-    .candidate-card:hover { transform: translateY(-4px); }
-    .candidate-selected { border-color: #0284c7 !important; background-color: #f0f9ff !important; box-shadow: 0 10px 25px -5px rgba(2, 132, 199, 0.25); }
-    .bar-fill { transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1); }
-  </style>
-</head>
-<body class="min-h-screen flex flex-col">
+/**
+ * GOOGLE APPS SCRIPT - E-VOTING BEM POLITEKNIK ARUTALA JOHANA HENDARTO
+ * Database: Google Sheets (Otomatis membuat tab Suara_Masuk & Konfigurasi)
+ */
 
-  <!-- HEADER -->
-  <header class="bg-gradient-to-r from-slate-900 via-sky-950 to-slate-900 text-white shadow-lg sticky top-0 z-30">
-    <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-4">
-      <div class="flex items-center gap-3.5">
-        <div id="campusLogoWrapper" class="w-12 h-12 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center overflow-hidden shrink-0">
-          <img id="campusLogoImg" src="" alt="Logo Kampus" class="w-full h-full object-contain hidden p-1 bg-white" />
-          <svg id="campusLogoFallback" class="w-7 h-7 text-sky-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 14l9-5-9-5-9 5 9 5z"/>
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z"/>
-          </svg>
-        </div>
-        <div>
-          <span class="inline-block text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/30 mb-0.5">
-            PEMIRA BEM 2026/2027
-          </span>
-          <h1 class="text-base sm:text-lg font-extrabold leading-tight">Politeknik Arutala Johana Hendarto</h1>
-          <p class="text-xs text-slate-300">Sistem E-Voting Resmi &amp; Real-Time Quick Count</p>
-        </div>
-      </div>
+const SHEET_VOTES = 'Suara_Masuk';
+const SHEET_CONFIG = 'Konfigurasi';
+const MAX_VOTERS = 300;
+const ADMIN_PIN = 'PANAH2026'; // PIN Panitia untuk mengubah foto, nama paslon, logo & URL
 
-      <div class="flex items-center gap-2.5">
-        <div id="connectionBadge" class="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/30">
-          <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-          <span id="connectionText">Menghubungkan...</span>
-        </div>
-        <button type="button" onclick="openAdminModal()" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 transition flex items-center gap-1.5">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-          Panel Panitia
-        </button>
-      </div>
-    </div>
-  </header>
+function doGet(e) {
+  const action = (e && e.parameter && e.parameter.action) ? e.parameter.action : 'status';
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  initSheets_(ss);
 
-  <!-- QUOTA BANNER -->
-  <div class="bg-white border-b border-slate-200">
-    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Kuota Pemilih:</span>
-        <span class="text-sm font-extrabold text-sky-700"><span id="quotaUsed">0</span> / 300 Pencoblos</span>
-        <span id="quotaStatusBadge" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
-          Sisa 300 Kuota
-        </span>
-      </div>
-      <div class="w-full sm:w-64 bg-slate-100 rounded-full h-2.5 overflow-hidden">
-        <div id="quotaProgressBar" class="bg-sky-600 h-full rounded-full bar-fill" style="width: 0%"></div>
-      </div>
-    </div>
-  </div>
+  if (action === 'status') {
+    const data = getElectionData_(ss);
+    return jsonResponse_({ ok: true, ...data });
+  }
 
-  <!-- MAIN CONTENT -->
-  <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-8 space-y-10">
+  return jsonResponse_({ ok: false, message: 'Parameter action tidak valid.' });
+}
 
-    <!-- SECTION 1: REAL-TIME QUICK COUNT -->
-    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8">
-      <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="relative flex h-3 w-3">
-              <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-              <span class="relative inline-flex rounded-full h-3 w-3 bg-rose-600"></span>
-            </span>
-            <h2 class="text-xl font-extrabold text-slate-900">Real-Time Quick Count</h2>
-          </div>
-          <p class="text-sm text-slate-500 mt-0.5">Perolehan suara langsung dari database Google Sheets (update otomatis setiap 8 detik)</p>
-        </div>
-        <div class="flex items-center gap-3">
-          <span id="lastUpdatedText" class="text-xs text-slate-400">Menunggu sinkronisasi...</span>
-          <button type="button" onclick="fetchQuickCount(true)" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 transition">
-            Refresh Sekarang
-          </button>
-        </div>
-      </div>
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(15000);
+  } catch (err) {
+    return jsonResponse_({ ok: false, message: 'Server sedang sibuk memproses suara lain. Silakan coba klik kirim kembali.' });
+  }
 
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-5" id="quickCountGrid"></div>
+  try {
+    const payload = JSON.parse(e.postData.contents);
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    initSheets_(ss);
 
-      <div class="mt-6 pt-6 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div>
-          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Partisipasi per Program Studi</h3>
-          <div class="space-y-2 text-sm">
-            <div class="flex justify-between"><span>D3 Terapi Wicara</span><span class="font-bold" id="stat-prodi-tw">0 suara</span></div>
-            <div class="flex justify-between"><span>D3 Audiologi</span><span class="font-bold" id="stat-prodi-aud">0 suara</span></div>
-            <div class="flex justify-between"><span>D4 Terapi Wicara dan Bahasa</span><span class="font-bold" id="stat-prodi-twb">0 suara</span></div>
-          </div>
-        </div>
-        <div>
-          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Partisipasi per Semester</h3>
-          <div class="space-y-2 text-sm">
-            <div class="flex justify-between"><span>Semester 1</span><span class="font-bold" id="stat-sem-1">0 suara</span></div>
-            <div class="flex justify-between"><span>Semester 3</span><span class="font-bold" id="stat-sem-3">0 suara</span></div>
-            <div class="flex justify-between"><span>Semester 5</span><span class="font-bold" id="stat-sem-5">0 suara</span></div>
-          </div>
-        </div>
-      </div>
-    </section>
+    // 1. SIMPAN KONFIGURASI (NAMA PASLON, FOTO PASLON, LOGO KAMPUS)
+    if (payload.action === 'save_config') {
+      if (payload.pin !== ADMIN_PIN) {
+        return jsonResponse_({ ok: false, message: 'PIN Panitia salah!' });
+      }
+      const configSheet = ss.getSheetByName(SHEET_CONFIG);
+      configSheet.getRange('B2').setValue(JSON.stringify(payload.config));
+      return jsonResponse_({ ok: true, message: 'Konfigurasi paslon & logo berhasil disimpan ke Google Sheets!' });
+    }
 
-    <!-- SECTION 2: FORMULIR PENCOBLOSAN -->
-    <section id="votingSection" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8">
-      <div class="mb-6">
-        <h2 class="text-xl font-extrabold text-slate-900">Surat Suara Digital Pemilih</h2>
-        <p class="text-sm text-slate-500 mt-1">Lengkapi data diri mahasiswa aktif dengan benar. Setiap NIM hanya dapat memberikan suara 1 kali.</p>
-      </div>
+    // 2. PROSES PENCATATAN SUARA PEMILIH
+    if (payload.action === 'vote') {
+      const nama = String(payload.nama || '').trim();
+      const nim = String(payload.nim || '').trim().toUpperCase();
+      const semester = String(payload.semester || '').trim();
+      const prodi = String(payload.prodi || '').trim();
+      const paslon = String(payload.paslon || '').trim();
 
-      <div id="quotaClosedAlert" class="hidden mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-semibold">
-        Pemungutan suara telah ditutup karena batas maksimal 300 pencoblos telah tercapai.
-      </div>
+      if (!nama || !nim || !semester || !prodi || !paslon) {
+        return jsonResponse_({ ok: false, message: 'Semua data diri dan pilihan paslon wajib diisi.' });
+      }
 
-      <form id="voteForm" class="space-y-8">
-        <div class="bg-slate-50 p-5 rounded-xl border border-slate-200/80">
-          <h3 class="text-sm font-bold uppercase tracking-wider text-sky-800 mb-4">1. Data Diri Pencoblos</h3>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label class="block text-sm font-semibold text-slate-700 mb-1.5">Nama Lengkap Mahasiswa *</label>
-              <input type="text" id="voterName" required placeholder="Masukkan nama lengkap sesuai KTM"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 outline-none bg-white text-sm" />
-            </div>
-            <div>
-              <label class="block text-sm font-semibold text-slate-700 mb-1.5">NIM (Nomor Induk Mahasiswa) *</label>
-              <input type="text" id="voterNim" required placeholder="Contoh: 202401001"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 outline-none bg-white text-sm uppercase" />
-            </div>
-            <div>
-              <label class="block text-sm font-semibold text-slate-700 mb-1.5">Semester *</label>
-              <select id="voterSemester" required
-                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 outline-none bg-white text-sm">
-                <option value="">-- Pilih Semester --</option>
-                <option value="1">Semester 1</option>
-                <option value="3">Semester 3</option>
-                <option value="5">Semester 5</option>
-              </select>
-            </div>
-            <div>
-              <label class="block text-sm font-semibold text-slate-700 mb-1.5">Program Studi *</label>
-              <select id="voterProdi" required
-                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 outline-none bg-white text-sm">
-                <option value="">-- Pilih Program Studi --</option>
-                <option value="D3 Terapi Wicara">D3 Terapi Wicara</option>
-                <option value="D3 Audiologi">D3 Audiologi</option>
-                <option value="D4 Terapi Wicara dan Bahasa">D4 Terapi Wicara dan Bahasa</option>
-              </select>
-            </div>
-          </div>
-        </div>
+      const validSemesters = ['1', '3', '5'];
+      const validProdis = ['D3 Terapi Wicara', 'D3 Audiologi', 'D4 Terapi Wicara dan Bahasa'];
+      const validPaslons = ['01', '02', '03'];
 
-        <div>
-          <h3 class="text-sm font-bold uppercase tracking-wider text-sky-800 mb-1">2. Pilih Pasangan Calon Ketua &amp; Wakil Ketua BEM</h3>
-          <p class="text-xs text-slate-500 mb-4">Klik salah satu kartu pasangan calon di bawah ini untuk memilih.</p>
-          <input type="hidden" id="selectedCandidate" required />
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-6" id="candidateCardsGrid"></div>
-        </div>
+      if (!validSemesters.includes(semester)) {
+        return jsonResponse_({ ok: false, message: 'Semester hanya berlaku untuk Semester 1, 3, atau 5.' });
+      }
+      if (!validProdis.includes(prodi)) {
+        return jsonResponse_({ ok: false, message: 'Program Studi tidak valid.' });
+      }
+      if (!validPaslons.includes(paslon)) {
+        return jsonResponse_({ ok: false, message: 'Nomor urut paslon tidak valid.' });
+      }
 
-        <div class="pt-2 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-slate-100">
-          <p class="text-xs text-slate-500">Pastikan pilihan Anda sudah tepat. Pilihan tidak dapat diubah setelah dikirim.</p>
-          <button type="submit" id="submitVoteBtn"
-            class="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm shadow-md shadow-sky-600/20 transition disabled:opacity-50 disabled:cursor-not-allowed">
-            Kirim Suara Sekarang
-          </button>
-        </div>
-      </form>
-    </section>
-  </main>
+      const voteSheet = ss.getSheetByName(SHEET_VOTES);
+      const lastRow = voteSheet.getLastRow();
+      const totalVotes = Math.max(0, lastRow - 1);
 
-  <footer class="bg-slate-900 text-slate-400 text-xs py-6 text-center">
-    <p>Komisi Pemilihan Umum Mahasiswa (KPUM) &bull; Politeknik Arutala Johana Hendarto</p>
-  </footer>
+      // Cek batas maksimal 300 pencoblos
+      if (totalVotes >= MAX_VOTERS) {
+        return jsonResponse_({ ok: false, message: 'Kuota maksimal 300 pencoblos sudah terpenuhi. Pemungutan suara ditutup.' });
+      }
 
-  <!-- MODAL PANEL PANITIA (SELALU TERTUTUP DEFAULT DENGAN CLASS 'hidden') -->
-  <div id="adminModal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 hidden items-center justify-center p-4 overflow-y-auto">
-    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 p-6 sm:p-8 space-y-6">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-4">
-        <div>
-          <h3 class="text-lg font-extrabold text-slate-900">Panel Konfigurasi Panitia KPUM</h3>
-          <p class="text-xs text-slate-500">Atur logo kampus, nama &amp; foto paslon 01–03 lalu simpan langsung ke Google Sheets.</p>
-        </div>
-        <button type="button" onclick="closeAdminModal()" class="p-2 rounded-lg hover:bg-slate-100 text-slate-500 text-xl leading-none">&times;</button>
-      </div>
-
-      <div class="bg-sky-50/70 border border-sky-200 rounded-xl p-4 space-y-2">
-        <label class="block text-xs font-bold uppercase tracking-wider text-sky-900">URL Web App Google Apps Script (/exec) *</label>
-        <input type="url" id="adminScriptUrl" placeholder="https://script.google.com/macros/s/...../exec"
-          class="w-full px-3.5 py-2 rounded-lg border border-sky-300 bg-white text-sm outline-none focus:ring-2 focus:ring-sky-500" />
-      </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1">PIN Panitia (Default: PANAH2026)</label>
-          <input type="password" id="adminPin" value="PANAH2026"
-            class="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-sky-500" />
-        </div>
-        <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1">Upload Logo Kampus PANAH</label>
-          <input type="file" id="adminLogoInput" accept="image/*" onchange="handleImageUpload(event, 'logo')"
-            class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-sky-50 file:text-sky-700 hover:file:bg-sky-100" />
-        </div>
-      </div>
-
-      <div class="space-y-4">
-        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Data &amp; Foto Pasangan Calon</h4>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4" id="adminCandidateInputs"></div>
-      </div>
-
-      <div class="flex items-center justify-end gap-2 pt-4 border-t border-slate-100">
-        <button type="button" onclick="closeAdminModal()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-          Tutup
-        </button>
-        <button type="button" id="saveAdminBtn" onclick="saveAdminConfig()"
-          class="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-sm transition">
-          Simpan ke Google Sheets
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- TOAST NOTIFICATION -->
-  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden max-w-sm px-4 py-3 rounded-xl shadow-lg text-sm font-semibold text-white transition-all"></div>
-
-  <script>
-    // TEMPEL URL WEB APP (/exec) ANDA DI DALAM TANDA KUTIP DI BAWAH INI:
-    const DEFAULT_SCRIPT_URL = "";
-
-    let state = {
-      scriptUrl: DEFAULT_SCRIPT_URL || localStorage.getItem('bem_panah_script_url') || "",
-      maxVoters: 300,
-      totalVotes: 0,
-      counts: { '01': 0, '02': 0, '03': 0 },
-      byProdi: { 'D3 Terapi Wicara': 0, 'D3 Audiologi': 0, 'D4 Terapi Wicara dan Bahasa': 0 },
-      bySemester: { 'Semester 1': 0, 'Semester 3': 0, 'Semester 5': 0 },
-      config: {
-        campusLogo: '',
-        candidates: {
-          '01': { ketua: 'Calon Ketua 01', wakil: 'Calon Wakil 01', visi: 'Mewujudkan BEM PANAH yang inklusif, aspiratif, dan berprestasi.', photo: '' },
-          '02': { ketua: 'Calon Ketua 02', wakil: 'Calon Wakil 02', visi: 'Sinergi mahasiswa kesehatan vokasi yang inovatif dan berdampak.', photo: '' },
-          '03': { ketua: 'Calon Ketua 03', wakil: 'Calon Wakil 03', visi: 'Kolaborasi aktif demi kemajuan seluruh program studi Kampus PANAH.', photo: '' }
+      // Cek duplikasi NIM
+      if (totalVotes > 0) {
+        const nimValues = voteSheet.getRange(2, 4, totalVotes, 1).getValues().flat();
+        const isDuplicate = nimValues.some(existingNim => String(existingNim).trim().toUpperCase() === nim);
+        if (isDuplicate) {
+          return jsonResponse_({ ok: false, message: `NIM ${nim} sudah tercatat menggunakan hak pilihnya!` });
         }
-      },
-      draftConfig: null
+      }
+
+      // Simpan baris suara baru
+      const now = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd HH:mm:ss');
+      voteSheet.appendRow([
+        totalVotes + 1,
+        now,
+        nama,
+        nim,
+        `Semester ${semester}`,
+        prodi,
+        paslon
+      ]);
+
+      const updatedData = getElectionData_(ss);
+      return jsonResponse_({
+        ok: true,
+        message: 'Terima kasih! Suara Anda berhasil masuk ke database Google Sheets.',
+        ...updatedData
+      });
+    }
+
+    return jsonResponse_({ ok: false, message: 'Aksi tidak dikenali.' });
+  } catch (error) {
+    return jsonResponse_({ ok: false, message: 'Terjadi kesalahan server: ' + error.message });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function initSheets_(ss) {
+  let voteSheet = ss.getSheetByName(SHEET_VOTES);
+  if (!voteSheet) {
+    voteSheet = ss.insertSheet(SHEET_VOTES);
+    voteSheet.appendRow(['No', 'Waktu (WIB)', 'Nama Lengkap', 'NIM', 'Semester', 'Program Studi', 'Pilihan Paslon']);
+    voteSheet.getRange('A1:G1').setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
+    voteSheet.setFrozenRows(1);
+  }
+
+  let configSheet = ss.getSheetByName(SHEET_CONFIG);
+  if (!configSheet) {
+    configSheet = ss.insertSheet(SHEET_CONFIG);
+    configSheet.appendRow(['Key', 'Value_JSON']);
+    configSheet.getRange('A1:B1').setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
+    const defaultConfig = {
+      campusLogo: '',
+      candidates: {
+        '01': { ketua: 'Calon Ketua 01', wakil: 'Calon Wakil 01', visi: 'Mewujudkan BEM PANAH yang inklusif, aspiratif, dan berprestasi.', photo: '' },
+        '02': { ketua: 'Calon Ketua 02', wakil: 'Calon Wakil 02', visi: 'Sinergi mahasiswa kesehatan vokasi yang inovatif dan berdampak.', photo: '' },
+        '03': { ketua: 'Calon Ketua 03', wakil: 'Calon Wakil 03', visi: 'Kolaborasi aktif demi kemajuan seluruh program studi Kampus PANAH.', photo: '' }
+      }
     };
+    configSheet.appendRow(['ELECTION_CONFIG', JSON.stringify(defaultConfig)]);
+  }
+}
 
-    function escapeHtml(str) {
-      return String(str || '').replace(/[&<>"']/g, m => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-      }[m]));
-    }
+function getElectionData_(ss) {
+  const voteSheet = ss.getSheetByName(SHEET_VOTES);
+  const configSheet = ss.getSheetByName(SHEET_CONFIG);
 
-    function showToast(msg, type = 'info') {
-      const toast = document.getElementById('toast');
-      toast.textContent = msg;
-      toast.className = `fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-xl shadow-lg text-sm font-semibold text-white transition-all ${
-        type === 'error' ? 'bg-rose-600' : type === 'success' ? 'bg-emerald-600' : 'bg-slate-800'
-      }`;
-      toast.classList.remove('hidden');
-      setTimeout(() => toast.classList.add('hidden'), 4500);
-    }
+  const lastRow = voteSheet.getLastRow();
+  const totalVotes = Math.max(0, lastRow - 1);
 
-    function compressImage(file, maxWidth = 360, quality = 0.72) {
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = e => {
-          const img = new Image();
-          img.onload = () => {
-            const canvas = document.createElement('canvas');
-            let w = img.width, h = img.height;
-            if (w > maxWidth) {
-              h = Math.round((h * maxWidth) / w);
-              w = maxWidth;
-            }
-            canvas.width = w;
-            canvas.height = h;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, w, h);
-            resolve(canvas.toDataURL('image/jpeg', quality));
-          };
-          img.onerror = reject;
-          img.src = e.target.result;
-        };
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
-    }
+  const counts = { '01': 0, '02': 0, '03': 0 };
+  const byProdi = {
+    'D3 Terapi Wicara': 0,
+    'D3 Audiologi': 0,
+    'D4 Terapi Wicara dan Bahasa': 0
+  };
+  const bySemester = {
+    'Semester 1': 0,
+    'Semester 3': 0,
+    'Semester 5': 0
+  };
 
-    function renderAll() {
-      const logoImg = document.getElementById('campusLogoImg');
-      const logoFallback = document.getElementById('campusLogoFallback');
-      if (state.config.campusLogo) {
-        logoImg.src = state.config.campusLogo;
-        logoImg.classList.remove('hidden');
-        logoFallback.classList.add('hidden');
-      } else {
-        logoImg.classList.add('hidden');
-        logoFallback.classList.remove('hidden');
-      }
-
-      const used = state.totalVotes || 0;
-      const max = state.maxVoters || 300;
-      const rem = Math.max(0, max - used);
-      const pctQuota = Math.min(100, Math.round((used / max) * 100));
-
-      document.getElementById('quotaUsed').textContent = used;
-      document.getElementById('quotaProgressBar').style.width = pctQuota + '%';
-      const badge = document.getElementById('quotaStatusBadge');
-      const closedAlert = document.getElementById('quotaClosedAlert');
-      const submitBtn = document.getElementById('submitVoteBtn');
-
-      if (used >= max) {
-        badge.textContent = 'Kuota Penuh (Ditutup)';
-        badge.className = 'text-xs font-semibold px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700';
-        closedAlert.classList.remove('hidden');
-        submitBtn.disabled = true;
-      } else {
-        badge.textContent = `Sisa ${rem} Kuota`;
-        badge.className = 'text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700';
-        closedAlert.classList.add('hidden');
-        submitBtn.disabled = false;
-      }
-
-      const qcGrid = document.getElementById('quickCountGrid');
-      const cardGrid = document.getElementById('candidateCardsGrid');
-      const selected = document.getElementById('selectedCandidate').value;
-      const colors = { '01': 'bg-sky-600', '02': 'bg-indigo-600', '03': 'bg-teal-600' };
-
-      qcGrid.innerHTML = '';
-      cardGrid.innerHTML = '';
-
-      ['01', '02', '03'].forEach(no => {
-        const cand = state.config.candidates[no] || {};
-        const count = state.counts[no] || 0;
-        const pct = used > 0 ? ((count / used) * 100).toFixed(1) : '0.0';
-        const avatarHtml = cand.photo
-          ? `<img src="${cand.photo}" alt="Paslon ${no}" class="w-full h-full object-cover" />`
-          : `<div class="w-full h-full bg-slate-200 flex flex-col items-center justify-center text-slate-400">
-               <svg class="w-12 h-12 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-               <span class="text-xs font-medium">Foto Paslon ${no}</span>
-             </div>`;
-
-        qcGrid.innerHTML += `
-          <div class="rounded-xl border border-slate-200 p-4 bg-slate-50/60">
-            <div class="flex items-center justify-between mb-2">
-              <span class="text-xs font-extrabold px-2.5 py-1 rounded-md text-white ${colors[no]}">PASLON ${no}</span>
-              <span class="text-lg font-extrabold text-slate-900">${pct}%</span>
-            </div>
-            <p class="text-sm font-bold text-slate-800 truncate">${escapeHtml(cand.ketua)} &amp; ${escapeHtml(cand.wakil)}</p>
-            <p class="text-xs text-slate-500 mb-3">${count} suara masuk</p>
-            <div class="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden">
-              <div class="${colors[no]} h-full rounded-full bar-fill" style="width: ${pct}%"></div>
-            </div>
-          </div>
-        `;
-
-        const isSel = selected === no;
-        cardGrid.innerHTML += `
-          <div onclick="selectCandidate('${no}')"
-            class="candidate-card cursor-pointer rounded-2xl border-2 ${isSel ? 'candidate-selected border-sky-600' : 'border-slate-200 bg-white'} overflow-hidden flex flex-col">
-            <div class="relative h-56 bg-slate-100 overflow-hidden">
-              ${avatarHtml}
-              <div class="absolute top-3 left-3 w-11 h-11 rounded-xl bg-slate-900/90 text-white font-extrabold text-lg flex items-center justify-center shadow">
-                ${no}
-              </div>
-              ${isSel ? `<div class="absolute top-3 right-3 px-3 py-1 rounded-full bg-sky-600 text-white text-xs font-bold shadow">Terpilih &check;</div>` : ''}
-            </div>
-            <div class="p-5 flex-1 flex flex-col justify-between">
-              <div>
-                <p class="text-[11px] font-bold uppercase tracking-wider text-sky-700 mb-1">Pasangan Calon ${no}</p>
-                <h4 class="text-base font-extrabold text-slate-900 leading-snug">${escapeHtml(cand.ketua)}</h4>
-                <p class="text-sm font-semibold text-slate-600 mb-3">&amp; ${escapeHtml(cand.wakil)}</p>
-                <p class="text-xs text-slate-500 italic line-clamp-3">"${escapeHtml(cand.visi)}"</p>
-              </div>
-              <div class="mt-4 pt-3 border-t border-slate-100 text-center">
-                <span class="inline-block w-full py-2 rounded-lg text-xs font-bold ${isSel ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-700'}">
-                  ${isSel ? 'Pilihan Anda' : 'Klik untuk Memilih Paslon ' + no}
-                </span>
-              </div>
-            </div>
-          </div>
-        `;
-      });
-
-      document.getElementById('stat-prodi-tw').textContent = (state.byProdi['D3 Terapi Wicara'] || 0) + ' suara';
-      document.getElementById('stat-prodi-aud').textContent = (state.byProdi['D3 Audiologi'] || 0) + ' suara';
-      document.getElementById('stat-prodi-twb').textContent = (state.byProdi['D4 Terapi Wicara dan Bahasa'] || 0) + ' suara';
-
-      document.getElementById('stat-sem-1').textContent = (state.bySemester['Semester 1'] || 0) + ' suara';
-      document.getElementById('stat-sem-3').textContent = (state.bySemester['Semester 3'] || 0) + ' suara';
-      document.getElementById('stat-sem-5').textContent = (state.bySemester['Semester 5'] || 0) + ' suara';
-    }
-
-    function selectCandidate(no) {
-      document.getElementById('selectedCandidate').value = no;
-      renderAll();
-    }
-
-    async function fetchQuickCount(manual = false) {
-      if (!state.scriptUrl) {
-        updateConnectionBadge(false, 'Belum ada URL Sheets');
-        return;
-      }
-      try {
-        const res = await fetch(`${state.scriptUrl}?action=status&t=${Date.now()}`);
-        const data = await res.json();
-        if (data.ok) {
-          state.maxVoters = data.maxVoters || 300;
-          state.totalVotes = data.totalVotes || 0;
-          state.counts = data.counts || state.counts;
-          state.byProdi = data.byProdi || state.byProdi;
-          state.bySemester = data.bySemester || state.bySemester;
-          if (data.config && data.config.candidates) {
-            state.config = data.config;
-          }
-          updateConnectionBadge(true, 'Terhubung Google Sheets');
-          document.getElementById('lastUpdatedText').textContent = 'Update: ' + (data.serverTime || new Date().toLocaleTimeString('id-ID'));
-          renderAll();
-          if (manual) showToast('Data Quick Count diperbarui!', 'success');
-        }
-      } catch (err) {
-        updateConnectionBadge(false, 'Gagal terhubung');
-        if (manual) showToast('Gagal mengambil data dari Google Sheets. Cek URL Web App.', 'error');
-      }
-    }
-
-    function updateConnectionBadge(ok, text) {
-      const badge = document.getElementById('connectionBadge');
-      const label = document.getElementById('connectionText');
-      label.textContent = text;
-      badge.className = ok
-        ? 'flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/30'
-        : 'flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/30';
-    }
-
-    document.getElementById('voteForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (!state.scriptUrl) {
-        showToast('Panitia belum menghubungkan URL Google Apps Script.', 'error');
-        return;
-      }
-
-      const nama = document.getElementById('voterName').value.trim();
-      const nim = document.getElementById('voterNim').value.trim().toUpperCase();
-      const semester = document.getElementById('voterSemester').value;
-      const prodi = document.getElementById('voterProdi').value;
-      const paslon = document.getElementById('selectedCandidate').value;
-
-      if (!paslon) {
-        showToast('Silakan klik pilih salah satu Pasangan Calon (01, 02, atau 03) terlebih dahulu!', 'error');
-        return;
-      }
-
-      const btn = document.getElementById('submitVoteBtn');
-      btn.disabled = true;
-      btn.textContent = 'Mengirim ke Google Sheets...';
-
-      try {
-        const res = await fetch(state.scriptUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'vote', nama, nim, semester, prodi, paslon })
-        });
-        const data = await res.json();
-
-        if (data.ok) {
-          showToast(data.message, 'success');
-          document.getElementById('voteForm').reset();
-          document.getElementById('selectedCandidate').value = '';
-          state.totalVotes = data.totalVotes;
-          state.counts = data.counts;
-          state.byProdi = data.byProdi;
-          state.bySemester = data.bySemester;
-          renderAll();
-        } else {
-          showToast(data.message || 'Gagal mengirim suara.', 'error');
-        }
-      } catch (err) {
-        showToast('Terjadi kesalahan jaringan saat mengirim suara.', 'error');
-      } finally {
-        btn.disabled = state.totalVotes >= state.maxVoters;
-        btn.textContent = 'Kirim Suara Sekarang';
-      }
+  if (totalVotes > 0) {
+    const rows = voteSheet.getRange(2, 5, totalVotes, 3).getValues();
+    rows.forEach(r => {
+      const sem = String(r[0]).trim();
+      const prodi = String(r[1]).trim();
+      const pil = String(r[2]).trim().padStart(2, '0');
+      if (counts[pil] !== undefined) counts[pil]++;
+      if (byProdi[prodi] !== undefined) byProdi[prodi]++;
+      if (bySemester[sem] !== undefined) bySemester[sem]++;
     });
+  }
 
-    function openAdminModal() {
-      state.draftConfig = JSON.parse(JSON.stringify(state.config));
-      document.getElementById('adminScriptUrl').value = state.scriptUrl;
-      const container = document.getElementById('adminCandidateInputs');
-      container.innerHTML = '';
+  let config = null;
+  try {
+    const rawJson = configSheet.getRange('B2').getValue();
+    if (rawJson) config = JSON.parse(rawJson);
+  } catch (e) {}
 
-      ['01', '02', '03'].forEach(no => {
-        const c = state.draftConfig.candidates[no];
-        container.innerHTML += `
-          <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5">
-            <p class="text-xs font-extrabold text-sky-800">Paslon Nomor Urut ${no}</p>
-            <div>
-              <label class="block text-[11px] font-semibold text-slate-600">Nama Calon Ketua</label>
-              <input type="text" id="in-ketua-${no}" value="${escapeHtml(c.ketua)}"
-                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white" />
-            </div>
-            <div>
-              <label class="block text-[11px] font-semibold text-slate-600">Nama Calon Wakil</label>
-              <input type="text" id="in-wakil-${no}" value="${escapeHtml(c.wakil)}"
-                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white" />
-            </div>
-            <div>
-              <label class="block text-[11px] font-semibold text-slate-600">Visi Singkat</label>
-              <textarea id="in-visi-${no}" rows="2"
-                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white">${escapeHtml(c.visi)}</textarea>
-            </div>
-            <div>
-              <label class="block text-[11px] font-semibold text-slate-600">Upload Foto Paslon ${no}</label>
-              <input type="file" accept="image/*" onchange="handleImageUpload(event, '${no}')"
-                class="w-full text-[11px] text-slate-600 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:bg-sky-100 file:text-sky-700" />
-              <p id="photo-status-${no}" class="text-[10px] text-emerald-600 mt-1">${c.photo ? 'Foto sudah terpasang' : 'Belum ada foto'}</p>
-            </div>
-          </div>
-        `;
-      });
+  return {
+    maxVoters: MAX_VOTERS,
+    totalVotes: totalVotes,
+    remainingQuota: Math.max(0, MAX_VOTERS - totalVotes),
+    counts: counts,
+    byProdi: byProdi,
+    bySemester: bySemester,
+    config: config,
+    serverTime: Utilities.formatDate(new Date(), 'Asia/Jakarta', 'HH:mm:ss') + ' WIB'
+  };
+}
 
-      const modal = document.getElementById('adminModal');
-      modal.classList.remove('hidden');
-      modal.classList.add('flex');
-    }
-
-    function closeAdminModal() {
-      const modal = document.getElementById('adminModal');
-      modal.classList.add('hidden');
-      modal.classList.remove('flex');
-    }
-
-    async function handleImageUpload(event, target) {
-      const file = event.target.files[0];
-      if (!file) return;
-      try {
-        const base64 = await compressImage(file, target === 'logo' ? 200 : 360, 0.75);
-        if (target === 'logo') {
-          state.draftConfig.campusLogo = base64;
-          showToast('Logo kampus siap disimpan!', 'info');
-        } else {
-          state.draftConfig.candidates[target].photo = base64;
-          const st = document.getElementById(`photo-status-${target}`);
-          if (st) st.textContent = 'Foto baru siap disimpan!';
-        }
-      } catch (err) {
-        showToast('Gagal memproses gambar.', 'error');
-      }
-    }
-
-    async function saveAdminConfig() {
-      const url = document.getElementById('adminScriptUrl').value.trim();
-      const pin = document.getElementById('adminPin').value.trim();
-      if (!url) {
-        showToast('URL Web App Google Apps Script wajib diisi!', 'error');
-        return;
-      }
-
-      ['01', '02', '03'].forEach(no => {
-        state.draftConfig.candidates[no].ketua = document.getElementById(`in-ketua-${no}`).value.trim();
-        state.draftConfig.candidates[no].wakil = document.getElementById(`in-wakil-${no}`).value.trim();
-        state.draftConfig.candidates[no].visi = document.getElementById(`in-visi-${no}`).value.trim();
-      });
-
-      state.scriptUrl = url;
-      localStorage.setItem('bem_panah_script_url', url);
-      state.config = JSON.parse(JSON.stringify(state.draftConfig));
-      renderAll();
-
-      const btn = document.getElementById('saveAdminBtn');
-      btn.disabled = true;
-      btn.textContent = 'Menyimpan...';
-
-      try {
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'save_config', pin, config: state.config })
-        });
-        const data = await res.json();
-        if (data.ok) {
-          showToast(data.message, 'success');
-          closeAdminModal();
-          fetchQuickCount(false);
-        } else {
-          showToast(data.message || 'Gagal menyimpan konfigurasi.', 'error');
-        }
-      } catch (err) {
-        showToast('URL tersimpan lokal, namun gagal sinkron ke Sheets. Cek izin akses Web App (Anyone).', 'error');
-      } finally {
-        btn.disabled = false;
-        btn.textContent = 'Simpan ke Google Sheets';
-      }
-    }
-
-    document.addEventListener('DOMContentLoaded', () => {
-      renderAll();
-      if (state.scriptUrl) {
-        fetchQuickCount(false);
-      }
-      setInterval(() => {
-        if (state.scriptUrl) fetchQuickCount(false);
-      }, 8000);
-    });
-  </script>
-</body>
-</html>
+function jsonResponse_(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
